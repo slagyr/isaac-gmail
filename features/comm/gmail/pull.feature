@@ -7,6 +7,11 @@ Feature: Gmail pull mode
   backfills nothing. A failed tick logs a warning and never fails the module;
   the next tick retries. Bean: isaac-u80t.
 
+  The pull task belongs to the comm slot, not to module on-load: server boot
+  starts it, a config change to gmail/mode starts or stops it, server stop
+  cancels it. A pull-mode comm that cannot schedule its task says why at
+  warn. Bean: isaac-igxh.
+
   Background:
     Given default Grover setup in "/test/gmail-pull"
     And config:
@@ -19,16 +24,6 @@ Feature: Gmail pull mode
       | gmail-routes.team.match.from | *@marigold.example |
       | gmail-routes.team.action     | converse      |
     And the google auth store has access "at-1" and refresh "rt-1"
-
-  Scenario: pull mode schedules an interval task instead of registering a watch at boot
-    Given config:
-      | comms.gmail.gmail/mode             | pull  |
-      | comms.gmail.gmail/pull-interval-ms | 60000 |
-    When the Google runtime component is started
-    Then no outbound HTTP request to "https://gmail.googleapis.com/gmail/v1/users/me/watch" was made
-    And the gmail scheduled tasks include:
-      | id          | interval-ms |
-      | :gmail/pull | 60000       |
 
   Scenario: a pull tick with two new INBOX messages gates and routes them like a push
     Given the gmail history cursor is "1000"
@@ -102,6 +97,55 @@ Feature: Gmail pull mode
     Then the gmail history cursor is "3000"
     And the session count is 0
 
-  Scenario: push mode (the default) schedules no pull task
-    When the Google runtime component is started
+  @wip
+  Scenario: server boot in pull mode schedules the pull task without any module on-load
+    Given config:
+      | comms.gmail.gmail/mode             | pull  |
+      | comms.gmail.gmail/pull-interval-ms | 60000 |
+    When the config is reloaded
     Then the gmail scheduled tasks are empty
+    When the gmail Isaac server boots
+    Then no outbound HTTP request to "https://gmail.googleapis.com/gmail/v1/users/me/watch" was made
+    And the gmail scheduled tasks include:
+      | id          | interval-ms |
+      | :gmail/pull | 60000       |
+    When the Isaac server is stopped
+    Then the gmail scheduled tasks are empty
+
+  @wip
+  Scenario: server boot in push mode (the default) schedules no pull task
+    When the config is reloaded
+    And the gmail Isaac server boots
+    Then the gmail scheduled tasks are empty
+
+  @wip
+  Scenario: switching gmail/mode from push to pull on a running server schedules the pull task
+    Given the gmail Isaac server boots
+    And the gmail scheduled tasks are empty
+    And config:
+      | comms.gmail.gmail/mode             | pull  |
+      | comms.gmail.gmail/pull-interval-ms | 60000 |
+    When the config is reloaded
+    Then the gmail scheduled tasks include:
+      | id          | interval-ms |
+      | :gmail/pull | 60000       |
+
+  @wip
+  Scenario: switching gmail/mode from pull to push on a running server cancels the pull task
+    Given config:
+      | comms.gmail.gmail/mode | pull |
+    And the gmail Isaac server boots
+    And config:
+      | comms.gmail.gmail/mode | push |
+    When the config is reloaded
+    Then the gmail scheduled tasks are empty
+
+  @wip
+  Scenario: a pull-mode comm that cannot schedule its task logs why at warn
+    Given config:
+      | comms.gmail.gmail/mode | pull |
+    And no shared scheduler is installed
+    When the gmail Isaac server boots
+    Then the log has entries matching:
+      | level | event                   | reason        |
+      | :warn | :gmail/pull-not-started | :no-scheduler |
