@@ -20,7 +20,8 @@
     [isaac.foundation.fs :as fs]
     [isaac.google.tenants :as tenants]
     [isaac.foundation.logger :as log]
-    [isaac.foundation.nexus :as nexus]))
+    [isaac.foundation.nexus :as nexus]
+    [isaac.foundation.reconfigurable :as reconfigurable]))
 
 (defonce ^:private origin-by-session (atom {}))
 
@@ -139,7 +140,16 @@
 (defn- on-turn-end* [_comm session-key _result]
   (swap! origin-by-session dissoc session-key))
 
-(deftype GmailComm [host cfg])
+(deftype GmailComm [host cfg]
+  reconfigurable/Reconfigurable
+  (on-load [this slice]
+    (reset! cfg slice)
+    ((requiring-resolve 'isaac.comm.gmail.service/register-comm!) this))
+  (on-config-change! [this old new]
+    (reset! cfg new)
+    ((requiring-resolve 'isaac.comm.gmail.service/update-comm!) this old new))
+  (on-unload [this _slice]
+    ((requiring-resolve 'isaac.comm.gmail.service/unregister-comm!) this)))
 
 (extend GmailComm
   comm/Comm

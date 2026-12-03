@@ -20,7 +20,12 @@
     [isaac.comm.gmail.pull :as gmail-pull]
     [isaac.agent.comm.protocol :as comm]
     [isaac.agent.comm.registry :as comm-registry]
+    [isaac.foundation.component.factory :as component-factory]
+    [isaac.foundation.component.protocol :as component]
     [isaac.foundation.config.api :as config]
+    [isaac.foundation.config.berths :as berths]
+    [isaac.foundation.config.config-steps :as config-steps]
+    [isaac.http.server-steps :as server-steps]
     [isaac.foundation.config.loader :as loader]
     [isaac.foundation.fs :as fs]
     [isaac.google.events]
@@ -30,6 +35,7 @@
     [isaac.agent.llm.auth.store :as auth-store]
     [isaac.foundation.module.discovery :as discovery]
     [isaac.foundation.nexus :as nexus]
+    [isaac.foundation.runner :as runner]
     [isaac.foundation.scheduler.runtime :as scheduler]
     [isaac.agent.session.session-steps :as session-steps]
     [isaac.agent.turn.queue :as turn-queue]
@@ -45,6 +51,7 @@
 (after-all shutdown-agents)
 
 (defonce ^:private live-scheduler* (atom nil))
+(g/after-scenario runner/stop!)
 
 ;; Captured once at namespace load, before any scenario stubs anything -
 ;; the pristine production fns to restore in after-scenario (isaac-iwio).
@@ -534,35 +541,52 @@
         (nexus/register! [:scheduler] s)
         s)))
 
-(defn- boot-gmail-schedule!
-  "Loads live config and runs isaac.comm.gmail.pull/start! against a
-   scheduler installed in nexus for this scenario — the feature-level
-   equivalent of a real module boot registering :gmail/pull (isaac-u80t).
-   Neither `the Google runtime component is started` (isaac-google's own
-   step; door-only, read-only here) nor the generic `config:` step reload
-   config or run module lifecycle, so this is what actually exercises it."
-  []
+(defn gmail-isaac-server-boots []
   (ensure-gmail-factory!)
   (inject-gmail-module!)
   (let [fs*   (feature-fs)
         root  (root-dir)
-        sched (ensure-gmail-scheduler!)]
-    (nexus/-with-nested-nexus {:fs fs* :root root}
-      (let [cfg (:config (loader/load-config-result {:root root :fs fs*}))]
-        (config/dangerously-install-config! cfg "gmail pull-schedule feature")
-        (gmail-pull/start! cfg)))
-    sched))
+        cfg   (:config (loader/load-config-result {:root root :fs fs*}))
+        index (merge (discovery/builtin-index) (gmail-module-index))]
+    (when-not (g/get :gmail-no-scheduler?)
+      (ensure-gmail-scheduler!))
+    (nexus/register! [:fs] fs*)
+    (nexus/register! [:root] root)
+    (berths/install! {:config cfg :module-index index})
+    (g/assoc! :loaded-config-result {:config cfg})
+    (g/assoc! :config-berths-installed? true)
+    (g/assoc! :gmail-component (component-factory/create :gmail {}))
+    (component/start (g/get :gmail-component))))
+
+(alter-var-root #'server-steps/stop-server!
+  (fn [original]
+    (fn []
+      (when-let [instance (g/get :gmail-component)]
+        (component/stop instance))
+      (original))))
+
+(alter-var-root #'config-steps/config-is-reloaded
+  (fn [original]
+    (fn []
+      (ensure-gmail-factory!)
+      (inject-gmail-module!)
+      (original))))
+
+(defn no-shared-scheduler []
+  (g/assoc! :gmail-no-scheduler? true)
+  (nexus/deregister! [:scheduler]))
 
 (defn gmail-scheduled-tasks-include [table]
-  (let [sched  (boot-gmail-schedule!)
+  (let [sched  @live-scheduler*
         tasks  (mapv (fn [t] {:id (:id t) :interval-ms (get-in t [:trigger :ms])})
                      (scheduler/list-tasks sched))
         result (match/match-entries table tasks)]
     (g/should= [] (:failures result))))
 
 (defn gmail-scheduled-tasks-are-empty []
-  (let [sched (boot-gmail-schedule!)]
-    (g/should= [] (scheduler/list-tasks sched))))
+  (g/should= [] (if-let [sched @live-scheduler*]
+                  (scheduler/list-tasks sched)
+                  [])))
 
 (defn gmail-grants-watch [history-id expires-at]
   (g/assoc! :gmail-watch-grant {:historyId  (str history-id)
@@ -809,10 +833,12 @@
   "One isaac.comm.gmail.pull/tick! with the Gmail API stubbed — the pull-mode
    counterpart of 'the Gmail watch timer ticks'.")
 
+(defwhen "the gmail Isaac server boots" isaac.comm.gmail.gmail-steps/gmail-isaac-server-boots)
+(defgiven "no shared scheduler is installed" isaac.comm.gmail.gmail-steps/no-shared-scheduler)
+
 (defthen "the gmail scheduled tasks include:"
   isaac.comm.gmail.gmail-steps/gmail-scheduled-tasks-include
-  "Boots isaac.comm.gmail.pull/start! against live config and a scenario
-   scheduler, then matches its :id/:interval-ms against the table.")
+  "Reads the scenario scheduler without starting a pull task.")
 
 (defthen "the gmail scheduled tasks are empty"
   isaac.comm.gmail.gmail-steps/gmail-scheduled-tasks-are-empty)

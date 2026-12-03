@@ -253,9 +253,12 @@ config set comms.gmail.gmail/mode pull
 config set comms.gmail.gmail/pull-interval-ms 120000
 ```
 
-**How to verify.** `isaac google status` lists the `gmail-watch`
+**How to verify.** Mode and interval changes take effect on config reload,
+without restarting the server. `isaac google status` lists the `gmail-watch`
 registration key (per mailbox) and expiry in `:push` mode; in `:pull`
 mode, no watch key appears for that mailbox — expected, not a problem.
+Check the server log for `:gmail/pull-seeded` on the first tick and
+`:gmail/pull-failed` when a tick must retry.
 
 ### Troubleshooting
 
@@ -264,13 +267,16 @@ mode, no watch key appears for that mailbox — expected, not a problem.
   `:google/registration-failed` in the log (commonly a stale token — see
   `isaac.google#oauth-login-and-scopes`). In `:pull` mode, confirm the
   server process is actually running — the pull tick only fires inside
-  `isaac server`.
+  `isaac server`. If the log has `:gmail/pull-not-started` with
+  `:reason :no-scheduler`, the shared scheduler was unavailable at boot;
+  check the server runtime, not Gmail credentials.
 - **`:gmail/resync` shows up in the log.** The stored cursor aged out of
   Gmail's history retention window (commonly an extended outage) — a full
   inbox re-walk, not an error; already-labelled messages are skipped.
 - **Switching `gmail/mode` doesn't seem to take effect.** Confirm the
-  process actually cycled this module's component — the pull tick is
-  scheduled/cancelled at component (re)start, not mid-tick. `[verify]`
+  config was saved and reloaded (`config get comms.gmail`). A running
+  server starts or cancels the pull task when the comm slot changes;
+  a config reload outside a running server does not schedule tasks.
 
 ## Sending mail
 

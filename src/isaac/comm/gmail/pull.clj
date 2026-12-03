@@ -101,18 +101,20 @@
 
 (defn start!
   "Schedules :gmail/pull on the shared scheduler when gmail/mode is :pull.
-   No-op in :push (the default), when no scheduler is installed, or when
-   the task is already scheduled."
+   No-op in :push (the default) or when already scheduled. Warns when
+   pull mode has no shared scheduler."
   ([] (start! (live-cfg)))
   ([cfg]
    (when (pull-mode? cfg)
-     (when-let [shared (nexus/get :scheduler)]
-       (when-not (some #{task-id} (map :id (scheduler/list-tasks shared)))
-         (scheduler/schedule! shared
-                              {:id      task-id
-                               :trigger {:kind :interval :ms (pull-interval-ms cfg)}
-                               :handler (fn [_] (tick!))}))
-       shared))))
+     (if-let [shared (nexus/get :scheduler)]
+       (do
+         (when-not (some #{task-id} (map :id (scheduler/list-tasks shared)))
+           (scheduler/schedule! shared
+                                {:id      task-id
+                                 :trigger {:kind :interval :ms (pull-interval-ms cfg)}
+                                 :handler (fn [_] (tick!))}))
+         shared)
+       (log/warn :gmail/pull-not-started :reason :no-scheduler)))))
 
 (defn stop!
   "Cancels :gmail/pull if it was ever scheduled. Safe to call unconditionally."

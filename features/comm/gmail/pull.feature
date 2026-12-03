@@ -97,7 +97,6 @@ Feature: Gmail pull mode
     Then the gmail history cursor is "3000"
     And the session count is 0
 
-  @wip
   Scenario: server boot in pull mode schedules the pull task without any module on-load
     Given config:
       | comms.gmail.gmail/mode             | pull  |
@@ -112,13 +111,11 @@ Feature: Gmail pull mode
     When the Isaac server is stopped
     Then the gmail scheduled tasks are empty
 
-  @wip
   Scenario: server boot in push mode (the default) schedules no pull task
     When the config is reloaded
     And the gmail Isaac server boots
     Then the gmail scheduled tasks are empty
 
-  @wip
   Scenario: switching gmail/mode from push to pull on a running server schedules the pull task
     Given the gmail Isaac server boots
     And the gmail scheduled tasks are empty
@@ -130,7 +127,6 @@ Feature: Gmail pull mode
       | id          | interval-ms |
       | :gmail/pull | 60000       |
 
-  @wip
   Scenario: switching gmail/mode from pull to push on a running server cancels the pull task
     Given config:
       | comms.gmail.gmail/mode | pull |
@@ -140,7 +136,6 @@ Feature: Gmail pull mode
     When the config is reloaded
     Then the gmail scheduled tasks are empty
 
-  @wip
   Scenario: a pull-mode comm that cannot schedule its task logs why at warn
     Given config:
       | comms.gmail.gmail/mode | pull |
