@@ -122,6 +122,7 @@
     (gmail/remember-origin! key origin)
     (api/dispatch! (cond-> {:session-key key
                             :from        (sender-handle (:from msg))
+                            :names-speakers true
                             :input       input
                             :origin      origin
                             :crew        crew-id

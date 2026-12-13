@@ -757,19 +757,6 @@
           (g/should (cell-matches? v (header-from-decoded decoded key))))))
     (g/should (seq decoded))))
 
-(defn latest-turn-on-session-matches [session table]
-  (let [record (->> (with-feature-fs #(binding [turn-queue/*root* (root-dir)] (turn-queue/all-turns)))
-                    (filter #(= session (:session %)))
-                    (sort-by :created-at)
-                    last)]
-    (g/should-not-be-nil record)
-    (doseq [[path expected] (:rows table)]
-      (let [actual (get-in record (mapv keyword (str/split path #"\.")))]
-        (g/should= expected (if (keyword? actual) (name actual) (str actual)))))))
-
-(defthen "the latest turn on session \"{key:string}\" matches:"
-  isaac.comm.gmail.gmail-steps/latest-turn-on-session-matches)
-
 (defgiven "the gmail history cursor is {id:string}"
   isaac.comm.gmail.gmail-steps/cursor-is)
 

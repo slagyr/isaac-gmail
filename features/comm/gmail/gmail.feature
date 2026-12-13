@@ -77,7 +77,6 @@ Feature: Gmail comm
       | from.email         | ada@marigold.example |
       | from.authenticated | false                |
 
-  @wip
   Scenario: the crew reads an email under its sender once
     An email's text already begins with its From line. Gmail tells Agent that
     its text names its own speaker, so Agent does not put the sender's name in
