@@ -77,6 +77,27 @@ Feature: Gmail comm
       | from.email         | ada@marigold.example |
       | from.authenticated | false                |
 
+  @wip
+  Scenario: the crew reads an email under its sender once
+    An email's text already begins with its From line. Gmail tells Agent that
+    its text names its own speaker, so Agent does not put the sender's name in
+    front a second time.
+    Given the Gmail API history since "1000" adds messages:
+      | id  | threadId |
+      | m-1 | t-1      |
+    And the Gmail API returns message "m-1":
+      | from    | Ada Lovelace <ada@marigold.example> |
+      | to      | isaac@marigold.example              |
+      | subject | Deploy window                       |
+      | body    | Can we ship Friday?                 |
+    And the following model responses are queued:
+      | model | type | content       |
+      | echo  | text | Friday works. |
+    When Gmail pushes a watch notification with history id "1042"
+    Then the last LLM request matches:
+      | key                  | value                                                                                                    |
+      | messages[-1].content | #"(?s).*<</ISAAC_TRUSTED>>Ada Lovelace <ada@marigold.example> Deploy window Can we ship Friday[?]"         |
+
   Scenario: a reply goes out on the originating thread with the headers clients need
     Given the Gmail API history since "1000" adds messages:
       | id  | threadId |
